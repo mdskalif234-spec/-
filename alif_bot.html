@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ꫝʟɪғ — Red Glow AI Bot</title>
+  <style>
+    :root {
+      --bg: #050203;
+      --panel: rgba(14, 4, 7, 0.94);
+      --red: #ff1738;
+      --red-bright: #ff4d67;
+      --red-dim: rgba(255, 23, 56, 0.22);
+      --text: #fff5f7;
+      --muted: #b88a92;
+      --glow: 0 0 14px rgba(255, 23, 56, 0.75), 0 0 36px rgba(255, 23, 56, 0.35);
+      --scale: 1;
+    }
+
+    body.overdrive {
+      --glow: 0 0 22px rgba(255, 23, 56, 1), 0 0 60px rgba(255, 23, 56, 0.65);
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 40%, #1d0409 0%, var(--bg) 72%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+
+    #bgCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .scanline {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(255, 23, 56, 0.035) 4px
+      );
+    }
+
+    #bubble {
+      position: fixed;
+      top: 24px;
+      left: 24px;
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      z-index: 50;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      background: radial-gradient(circle at 35% 30%, #3a0610, #090103 75%);
+      border: 2px solid var(--red);
+      box-shadow: var(--glow), inset 0 0 18px rgba(255, 23, 56, 0.7);
+      touch-action: none;
+    }
+
+    #bubble:active { cursor: grabbing; }
+
+    #bubble svg {
+      position: absolute;
+      inset: -6px;
+      width: calc(100% + 12px);
+      height: calc(100% + 12px);
+      animation: spin 5s linear infinite;
+    }
+
+    #bubble span {
+      position: relative;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.5px;
+      text-shadow: 0 0 10px var(--red);
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 12px rgba(255, 23, 56, 0.55); }
+      50% { box-shadow: 0 0 28px rgba(255, 23, 56, 0.95); }
+    }
+
+    #botWindow {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 320px;
+      max-height: 92vh;
+      transform: translate3d(-50%, -50%, 0) scale(var(--scale));
+      transform-origin: center center;
+      z-index: 30;
+      border-radius: 22px;
+      background: var(--panel);
+      border: 1.5px solid rgba(255, 23, 56, 0.7);
+      box-shadow: var(--glow);
+      backdrop-filter: blur(14px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      background: linear-gradient(90deg, rgba(255, 23, 56, 0.24), rgba(20, 4, 8, 0.9));
+      border-bottom: 1px solid rgba(255, 23, 56, 0.35);
+      cursor: grab;
+    }
+
+    .topbar:active { cursor: grabbing; }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 0.8px;
+      text-shadow: 0 0 10px var(--red);
+    }
+
+    .led {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--red-bright);
+      box-shadow: 0 0 10px var(--red);
+      animation: pulseGlow 1.4s infinite;
+    }
+
+    .win-actions {
+      display: flex;
+      gap: 5px;
+    }
+
+    .icon-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 23, 56, 0.5);
+      background: rgba(255, 23, 56, 0.12);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .icon-btn:hover {
+      background: var(--red);
+      color: #fff;
+      box-shadow: 0 0 12px var(--red);
+    }
+
+    .content {
+      padding: 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    #loginView {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 11px;
+      padding: 8px 4px;
+    }
+
+    .avatar-ring {
+      position: relative;
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      padding: 4px;
+      border: 2px solid var(--red);
+      box-shadow: var(--glow);
+      animation: pulseGlow 2.2s infinite;
+    }
+
+    .avatar-ring img {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      object-fit: cover;
+      display: block;
+      background: #140206;
+    }
+
+    .input-pass {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 23, 56, 0.6);
+      background: rgba(10, 2, 4, 0.9);
+      color: var(--text);
+      text-align: center;
+      font-size: 14px;
+      letter-spacing: 3px;
+      outline: none;
+    }
+
+    .input-pass:focus {
+      box-shadow: 0 0 14px rgba(255, 23, 56, 0.65);
+    }
+
+    .btn-red {
+      width: 100%;
+      padding: 10px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(90deg, #b80b24, var(--red));
+      color: #fff;
+      font-weight: 800;
+      letter-spacing: 1px;
+      cursor: pointer;
+      box-shadow: 0 0 16px rgba(255, 23, 56, 0.65);
+    }
+
+    .support-link {
+      color: var(--red-bright);
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 700;
+      text-shadow: 0 0 8px rgba(255, 23, 56, 0.6);
+    }
+
+    .support-link:hover { text-decoration: underline; }
+
+    .channel-btn {
+      width: 100%;
+      text-align: center;
+      padding: 8px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 23, 56, 0.45);
+      background: rgba(255, 23, 56, 0.08);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .err-msg {
+      min-height: 16px;
+      font-size: 11.5px;
+      color: #ff7b8e;
+      text-align: center;
+    }
+
+    #dashView { display: none; flex-direction: column; gap: 11px; }
+
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 23, 56, 0.08);
+      border: 1px solid rgba(255, 23, 56, 0.3);
+      border-radius: 12px;
+      padding: 8px 10px;
+    }
+
+    .meta-label { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+    .meta-val { font-size: 12.5px; font-weight: 800; color: var(--text); }
+
+    .timer-box {
+      text-align: right;
+      min-width: 66px;
+      padding: 4px 8px;
+      border-radius: 9px;
+      background: rgba(255, 23, 56, 0.18);
+      border: 1px solid var(--red);
+      box-shadow: 0 0 12px rgba(255, 23, 56, 0.45);
+    }
+
+    .timer-num {
+      font-size: 16px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+      text-shadow: 0 0 10px var(--red);
+    }
+
+    .markets {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      justify-items: center;
+    }
+
+    .mkt-btn {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 23, 56, 0.55);
+      background: radial-gradient(circle at 35% 30%, rgba(255, 23, 56, 0.25), #120206);
+      color: var(--text);
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    .mkt-btn.active {
+      background: radial-gradient(circle at 35% 30%, var(--red-bright), #7a0414);
+      border-color: #fff;
+      box-shadow: var(--glow);
+      transform: scale(1.06);
+    }
+
+    .core-wrap {
+      position: relative;
+      width: 176px;
+      height: 176px;
+      margin: 2px auto;
+      display: grid;
+      place-items: center;
+    }
+
+    .core-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      animation: spin 9s linear infinite;
+    }
+
+    .core-inner {
+      position: relative;
+      width: 124px;
+      height: 124px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 35%, #3b040e, #090103 78%);
+      border: 1.5px solid var(--red);
+      box-shadow: inset 0 0 22px rgba(255, 23, 56, 0.65), var(--glow);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+    }
+
+    .signal-text {
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 1.5px;
+      text-shadow: 0 0 14px var(--red);
+    }
+
+    .lock-badge {
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 23, 56, 0.25);
+      border: 1px solid rgba(255, 23, 56, 0.7);
+      color: #ffd1d8;
+    }
+
+    .history {
+      border-top: 1px solid rgba(255, 23, 56, 0.25);
+      padding-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 112px;
+      overflow-y: auto;
+    }
+
+    .hist-item {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: rgba(255, 23, 56, 0.06);
+    }
+
+    .subpanel {
+      display: none;
+      flex-direction: column;
+      gap: 9px;
+      padding: 10px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 23, 56, 0.5);
+      background: rgba(18, 3, 7, 0.96);
+    }
+
+    .subpanel label {
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .subpanel input, .subpanel select {
+      padding: 7px 9px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 23, 56, 0.45);
+      background: #090103;
+      color: var(--text);
+      font-size: 12px;
+    }
+
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+
+    .btn-ghost {
+      padding: 7px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 23, 56, 0.5);
+      background: rgba(255, 23, 56, 0.12);
+      color: var(--text);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bgCanvas"></canvas>
+  <div class="scanline"></div>
+
+  <div id="bubble" title="ꫝʟɪғ ওপেন করতে ক্লিক করুন">
+    <svg viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="45" fill="none" stroke="#ff1738" stroke-width="3" stroke-dasharray="28 14" />
+    </svg>
+    <span>ꫝʟɪғ</span>
+  </div>
+
+  <div id="botWindow">
+    <div class="topbar" id="dragHandle">
+      <div class="brand">
+        <span class="led"></span>
+        <span>ꫝʟɪғ</span>
+      </div>
+      <div class="win-actions">
+        <button class="icon-btn" id="zoomOut" title="Zoom Out">-</button>
+        <button class="icon-btn" id="zoomIn" title="Zoom In">+</button>
+        <button class="icon-btn" id="btnProfile" title="Profile">👤</button>
+        <button class="icon-btn" id="btnAdmin" title="Admin Panel">⚙</button>
+        <button class="icon-btn" id="btnHide" title="Hide to Bubble">—</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <div id="loginView">
+        <div class="avatar-ring">
+          <img id="loginAvatar" alt="ꫝʟɪғ Avatar" />
+        </div>
+        <input id="passInput" class="input-pass" type="password" placeholder="Enter Password" autocomplete="off" />
+        <button class="btn-red" id="btnLogin">LOGIN</button>
+        <div class="err-msg" id="loginErr"></div>
+        <a class="support-link" href="https://t.me/ALIF_BOSS_6T7" target="_blank" rel="noopener">
+          Support ID: @ALIF_BOSS_6T7
+        </a>
+        <a class="channel-btn" href="https://t.me/SK_ALIF_Boss" target="_blank" rel="noopener">
+          Telegram Official Channel
+        </a>
+      </div>
+
+      <div id="dashView">
+        <div class="meta-row">
+          <div>
+            <div class="meta-label">Period Number</div>
+            <div class="meta-val" id="periodText">---</div>
+          </div>
+          <div class="timer-box">
+            <div class="meta-label" style="text-align:right;">TIMER</div>
+            <div class="timer-num" id="timerText">00</div>
+          </div>
+        </div>
+
+        <div class="markets">
+          <button class="mkt-btn active" data-sec="30">30S</button>
+          <button class="mkt-btn" data-sec="60">1M</button>
+          <button class="mkt-btn" data-sec="180">3M</button>
+          <button class="mkt-btn" data-sec="300">5M</button>
+        </div>
+
+        <div class="core-wrap">
+          <svg class="core-svg" viewBox="0 0 200 200">
+            <circle cx="100" cy="100" r="90" fill="none" stroke="#ff1738" stroke-width="2.5" stroke-dasharray="42 18 12 18" />
+            <circle cx="100" cy="100" r="78" fill="none" stroke="#ff4d67" stroke-width="1.2" stroke-dasharray="10 14" opacity="0.7" />
+          </svg>
+          <div class="core-inner">
+            <div class="signal-text" id="signalText">BIG</div>
+            <div class="lock-badge" id="lockBadge">LOCKED</div>
+          </div>
+        </div>
+
+        <div class="history" id="historyList"></div>
+      </div>
+
+      <div class="subpanel" id="profilePanel">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div class="avatar-ring" style="width:58px;height:58px;flex-shrink:0;">
+            <img id="profileAvatar" alt="Profile" />
+          </div>
+          <div>
+            <div style="font-weight:800;font-size:14px;" id="profileNameText">ALIF BOSS</div>
+            <a class="support-link" href="https://t.me/ALIF_BOSS_6T7" target="_blank" rel="noopener">@ALIF_BOSS_6T7</a>
+          </div>
+        </div>
+        <a class="channel-btn" href="https://t.me/SK_ALIF_Boss" target="_blank" rel="noopener">
+          https://t.me/SK_ALIF_Boss
+        </a>
+        <button class="btn-ghost" id="closeProfile">Back</button>
+      </div>
+
+      <div class="subpanel" id="adminPanel">
+        <div style="font-weight:800;font-size:12.5px;color:var(--red-bright);">ADMIN PANEL</div>
+        <label>
+          Display Name
+          <input id="adminName" type="text" placeholder="Name" />
+        </label>
+        <label>
+          Bot / Avatar Photo (Admin Only)
+          <input id="adminPhoto" type="file" accept="image/*" />
+        </label>
+        <label>
+          Period Number Offset / Override
+          <input id="adminPeriodOffset" type="number" step="1" />
+        </label>
+        <label>
+          Next-Period Signal Override
+          <select id="adminOverride">
+            <option value="AUTO">AUTO</option>
+            <option value="BIG">FORCE BIG (Next Period)</option>
+            <option value="SMALL">FORCE SMALL (Next Period)</option>
+          </select>
+        </label>
+        <label>
+          Red Light Intensity
+          <select id="adminGlow">
+            <option value="normal">NORMAL GLOW</option>
+            <option value="overdrive">OVERDRIVE PULSE</option>
+          </select>
+        </label>
+        <label>
+          New Login Password (Hidden)
+          <input id="adminPass" type="password" placeholder="Leave blank to keep" />
+        </label>
+        <div class="row-2">
+          <button class="btn-red" id="saveAdmin">SAVE</button>
+          <button class="btn-ghost" id="resetPeriod">SYNC REAL</button>
+        </div>
+        <button class="btn-ghost" id="closeAdmin">Close Admin</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_AVATAR = "data:image/svg+xml;utf8," + encodeURIComponent(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+        <rect width="120" height="120" fill="#140206"/>
+        <circle cx="60" cy="60" r="46" fill="none" stroke="#ff1738" stroke-width="3"/>
+        <circle cx="60" cy="48" r="16" fill="#ff1738" opacity="0.85"/>
+        <path d="M28 96c6-18 22-26 32-26s26 8 32 26" fill="#ff1738" opacity="0.7"/>
+      </svg>
+    `);
+
+    const state = {
+      loggedIn: false,
+      marketSec: 30,
+      scale: 1,
+      password: localStorage.getItem("alif_pass") || "1234",
+      name: localStorage.getItem("alif_name") || "ALIF BOSS",
+      photo: localStorage.getItem("alif_photo") || DEFAULT_AVATAR,
+      offset: Number(localStorage.getItem("alif_offset") || 0),
+      override: localStorage.getItem("alif_override") || "AUTO",
+      glow: localStorage.getItem("alif_glow") || "normal",
+      lockedPeriod: null,
+      lockedSignal: null,
+      history: []
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function applyVisuals() {
+      document.body.classList.toggle("overdrive", state.glow === "overdrive");
+      $("loginAvatar").src = state.photo;
+      $("profileAvatar").src = state.photo;
+      $("profileNameText").textContent = state.name;
+      document.documentElement.style.setProperty("--scale", state.scale);
+    }
+
+    function getRealMarketSlot(nowMs = Date.now()) {
+      const dhakaMs = nowMs + 6 * 3600 * 1000;
+      const d = new Date(dhakaMs);
+      const y = d.getUTCFullYear();
+      const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+      const day = String(d.getUTCDate()).padStart(2, "0");
+      const secOfDay = d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds();
+      const slotIndex = Math.floor(secOfDay / state.marketSec);
+      const remaining = state.marketSec - (secOfDay % state.marketSec);
+      const period = `${y}${m}${day}${state.marketSec}${String(slotIndex + 1).padStart(4, "0")}`;
+      const numericPeriod = BigInt(period) + BigInt(state.offset);
+      return { period: numericPeriod.toString(), remaining };
+    }
+
+    function deterministicSignal(periodStr) {
+      if (state.override === "BIG" || state.override === "SMALL") {
+        const sig = state.override;
+        state.override = "AUTO";
+        localStorage.setItem("alif_override", "AUTO");
+        return sig;
+      }
+      let h = 0;
+      for (let i = 0; i < periodStr.length; i++) {
+        h = (h * 31 + periodStr.charCodeAt(i)) % 100000;
+      }
+      return h % 2 === 0 ? "BIG" : "SMALL";
+    }
+
+    function syncTick() {
+      const { period, remaining } = getRealMarketSlot();
+      $("periodText").textContent = period;
+      $("timerText").textContent = String(remaining).padStart(2, "0");
+
+      if (state.lockedPeriod !== period) {
+        if (state.lockedPeriod !== null && state.lockedSignal !== null) {
+          state.history.unshift({
+            period: state.lockedPeriod,
+            mkt: state.marketSec + "S",
+            sig: state.lockedSignal
+          });
+          state.history = state.history.slice(0, 8);
+          renderHistory();
+        }
+        state.lockedPeriod = period;
+        state.lockedSignal = deterministicSignal(period);
+      }
+
+      $("signalText").textContent = state.lockedSignal;
+      $("lockBadge").textContent = remaining > 0 ? "LOCKED" : "SYNCING";
+    }
+
+    function renderHistory() {
+      $("historyList").innerHTML = state.history
+        .map((h) => `<div class="hist-item"><span>#${h.period.slice(-6)} (${h.mkt})</span><strong>${h.sig}</strong></div>`)
+        .join("");
+    }
+
+    function tryLogin() {
+      const val = $("passInput").value;
+      if (val === state.password) {
+        state.loggedIn = true;
+        $("loginErr").textContent = "";
+        $("loginView").style.display = "none";
+        $("dashView").style.display = "flex";
+        syncTick();
+      } else if (val.length >= state.password.length) {
+        $("loginErr").textContent = "ভুল পাসওয়ার্ড";
+      }
+    }
+
+    $("passInput").addEventListener("input", tryLogin);
+    $("passInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") tryLogin();
+    });
+    $("btnLogin").addEventListener("click", tryLogin);
+
+    document.querySelectorAll(".mkt-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".mkt-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.marketSec = Number(btn.dataset.sec);
+        state.lockedPeriod = null;
+        syncTick();
+      });
+    });
+
+    $("zoomIn").addEventListener("click", () => {
+      state.scale = Math.min(1.45, +(state.scale + 0.1).toFixed(2));
+      applyVisuals();
+    });
+    $("zoomOut").addEventListener("click", () => {
+      state.scale = Math.max(0.65, +(state.scale - 0.1).toFixed(2));
+      applyVisuals();
+    });
+
+    $("btnHide").addEventListener("click", () => {
+      $("botWindow").style.display = "none";
+      $("bubble").style.display = "flex";
+    });
+
+    $("btnProfile").addEventListener("click", () => {
+      $("adminPanel").style.display = "none";
+      $("profilePanel").style.display = "flex";
+    });
+    $("closeProfile").addEventListener("click", () => {
+      $("profilePanel").style.display = "none";
+    });
+
+    $("btnAdmin").addEventListener("click", () => {
+      $("profilePanel").style.display = "none";
+      $("adminName").value = state.name;
+      $("adminPeriodOffset").value = state.offset;
+      $("adminOverride").value = state.override;
+      $("adminGlow").value = state.glow;
+      $("adminPass").value = "";
+      $("adminPanel").style.display = "flex";
+    });
+    $("closeAdmin").addEventListener("click", () => {
+      $("adminPanel").style.display = "none";
+    });
+
+    $("saveAdmin").addEventListener("click", () => {
+      state.name = $("adminName").value.trim() || "ALIF BOSS";
+      state.offset = Number($("adminPeriodOffset").value || 0);
+      state.override = $("adminOverride").value;
+      state.glow = $("adminGlow").value;
+      const newPass = $("adminPass").value;
+      if (newPass) {
+        state.password = newPass;
+        localStorage.setItem("alif_pass", newPass);
+      }
+      localStorage.setItem("alif_name", state.name);
+      localStorage.setItem("alif_offset", String(state.offset));
+      localStorage.setItem("alif_override", state.override);
+      localStorage.setItem("alif_glow", state.glow);
+
+      const file = $("adminPhoto").files[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          state.photo = String(reader.result);
+          localStorage.setItem("alif_photo", state.photo);
+          applyVisuals();
+        };
+        reader.readAsDataURL(file);
+      } else {
+        applyVisuals();
+      }
+
+      state.lockedPeriod = null;
+      syncTick();
+      $("adminPanel").style.display = "none";
+    });
+
+    $("resetPeriod").addEventListener("click", () => {
+      state.offset = 0;
+      localStorage.setItem("alif_offset", "0");
+      $("adminPeriodOffset").value = 0;
+      state.lockedPeriod = null;
+      syncTick();
+    });
+
+    function makeDraggable(handle, target, onTap) {
+      let dragging = false, moved = false, startX = 0, startY = 0, origX = 0, origY = 0;
+      handle.addEventListener("pointerdown", (e) => {
+        if (e.target.closest("button, a, input, select")) return;
+        dragging = true;
+        moved = false;
+        const rect = target.getBoundingClientRect();
+        startX = e.clientX;
+        startY = e.clientY;
+        origX = rect.left;
+        origY = rect.top;
+        target.style.transform = "none";
+        target.style.left = origX + "px";
+        target.style.top = origY + "px";
+        handle.setPointerCapture(e.pointerId);
+      });
+      handle.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (Math.hypot(dx, dy) > 5) moved = true;
+        target.style.left = (origX + dx) + "px";
+        target.style.top = (origY + dy) + "px";
+      });
+      handle.addEventListener("pointerup", () => {
+        if (!dragging) return;
+        dragging = false;
+        if (!moved && onTap) onTap();
+      });
+    }
+
+    makeDraggable($("dragHandle"), $("botWindow"));
+    makeDraggable($("bubble"), $("bubble"), () => {
+      $("bubble").style.display = "none";
+      $("botWindow").style.display = "flex";
+    });
+
+    const canvas = $("bgCanvas");
+    const ctx = canvas.getContext("2d");
+    const dots = Array.from({ length: 42 }, () => ({
+      x: Math.random() * innerWidth,
+      y: Math.random() * innerHeight,
+      r: 1 + Math.random() * 2.5,
+      vy: 0.3 + Math.random() * 0.9,
+      a: 0.2 + Math.random() * 0.6
+    }));
+
+    function resize() {
+      canvas.width = innerWidth;
+      canvas.height = innerHeight;
+    }
+    addEventListener("resize", resize);
+    resize();
+
+    function frame() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const p of dots) {
+        p.y -= p.vy;
+        if (p.y < -10) { p.y = canvas.height + 10; p.x = Math.random() * canvas.width; }
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 23, 56, ${p.a})`;
+        ctx.fill();
+      }
+      requestAnimationFrame(frame);
+    }
+
+    applyVisuals();
+    syncTick();
+    setInterval(syncTick, 250);
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
